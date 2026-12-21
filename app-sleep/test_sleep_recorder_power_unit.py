@@ -17,3 +17,13 @@ def test_recorder_has_no_sensorfwd_requirement_that_can_deadlock_shutdown() -> N
     recorder = (ROOT / "sleep-recorder.service").read_text()
     assert "Requires=sensorfwd.service" not in recorder
     assert "sleep-recorder-power.service" not in recorder
+
+
+def test_recorder_turns_wifi_off_and_restores_only_what_it_turned_off() -> None:
+    recorder = (ROOT / "sleep-recorder.service").read_text()
+    start = next(line for line in recorder.splitlines() if "connmanctl disable wifi" in line)
+    stop = next(line for line in recorder.splitlines() if "connmanctl enable wifi" in line)
+    assert start.startswith("ExecStartPre=+") and stop.startswith("ExecStopPost=+")
+    # The marker is written before Wi-Fi goes off, and Wi-Fi comes back only with it.
+    assert start.index("touch /run/sleep-recorder-disabled-wifi") < start.index("connmanctl disable wifi")
+    assert "[ -e /run/sleep-recorder-disabled-wifi ]" in stop

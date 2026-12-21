@@ -41,7 +41,9 @@ batch delivered late still gets its true time. `monotonic_ns` is when the
 collector received the event. The recording length, the heart-rate cycle and
 the battery check all run on `CLOCK_BOOTTIME`. When the battery falls below
 10 % the collector writes a `{"type":"stopped","reason":"battery_floor",...}`
-event and exits, so a recording never runs the watch flat.
+event and exits. The floor ends the recording, not other drains: on
+2026-12-21 the recording stopped at 04:30 (5 %, the gauge falls fast near
+empty) and the watch went flat at 04:38.
 
 Until 2026-11-17 the collector polled `xyz` with one `dbus-send` fork per
 second and kept the HRM on all night. That cost 53 mA (376 mAh in 7.07 h,
@@ -59,7 +61,10 @@ The launcher tile starts a ten-hour recording. It writes:
 The `sleep-recorder.service` system service prevents launcher shutdown from
 stopping the recording. Starting an already active service is a no-op. It
 starts `sensorfwd` immediately before the recording and stops it afterwards;
-Wi-Fi stays off under `min-power`. It removes the PID file when the recording
+it also turns Wi-Fi off for the recording and back on after, if it was on.
+The streaming recorder costs 38-43 mA with the AP awake about 55 % of the
+night (heart rate reports every 1-2 s and ignores `setInterval`); with Wi-Fi
+associated too it cost 73 mA (2026-12-20/21). It removes the PID file when the recording
 ends. Data files are created with owner-only permissions.
 
 ## Current user flow

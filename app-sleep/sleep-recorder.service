@@ -7,8 +7,13 @@ User=ceres
 Group=ceres
 Environment=HOME=/home/ceres
 ExecStartPre=+/bin/systemctl start sensorfwd.service
+# Wi-Fi associated all night kept the AP awake: 73 mA on 2026-12-20/21 against
+# 38-43 mA without it. It is off for the recording and back on after only if
+# it was on. The marker comes first, so a stop between the two steps restores.
+ExecStartPre=+/bin/sh -c 'if connmanctl technologies | grep -A2 "Type = wifi" | grep -q "Powered = True"; then touch /run/sleep-recorder-disabled-wifi && connmanctl disable wifi; fi; true'
 ExecStart=/home/ceres/.local/bin/sleep-recorder-service
 ExecStopPost=+/bin/systemctl stop sensorfwd.service
+ExecStopPost=+/bin/sh -c 'if [ -e /run/sleep-recorder-disabled-wifi ]; then rm -f /run/sleep-recorder-disabled-wifi; connmanctl enable wifi; fi; true'
 Restart=no
 
 [Install]
