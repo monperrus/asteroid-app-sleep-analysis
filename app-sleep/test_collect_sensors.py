@@ -78,3 +78,43 @@ def test_status_without_a_path_writes_nothing(tmp_path):
 class _Sink:
     def write(self, text):
         pass
+
+
+def test_hal_movement_is_in_sensorfwd_milli_g(tmp_path):
+    out = tmp_path / "night.jsonl"
+    with open(out, "w") as output:
+        assert cs.write_hal_movement(output, "a 5000000000 0 0 9.80665".split())
+        assert not cs.write_hal_movement(output, "tick 5000000000".split())
+    event = __import__("json").loads(out.read_text())
+    assert event["accelerometer"]["sensor_timestamp"] == 5000000
+    assert abs(event["accelerometer"]["z"] - 1000.0) < 0.01
+
+
+def test_hal_heart_rate_drops_warmup_and_takes_the_median(tmp_path, monkeypatch):
+    sent = []
+    clock = [100.0]
+    monkeypatch.setattr(cs, "boottime", lambda: clock[0])
+    hr = cs.HalHeartRate(300.0, sent.append)
+    out = tmp_path / "night.jsonl"
+    with open(out, "w") as output:
+        hr.step(output, 100.0)
+        assert sent == ["hr 1"]
+        first = 101_000_000_000
+        for second, bpm in enumerate([120] * 10 + [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75]):
+            hr.receive(output, first + second * 1_000_000_000, bpm, 0)
+    assert sent == ["hr 1", "hr 0"]
+    event = __import__("json").loads(out.read_text())
+    assert event["heart_rate"]["bpm"] == 68 and event["heart_rate"]["samples"] == 16
+    assert hr.next_start == 400.0
+
+
+def test_hal_heart_rate_without_a_reading_writes_null(tmp_path, monkeypatch):
+    monkeypatch.setattr(cs, "boottime", lambda: 0.0)
+    sent = []
+    hr = cs.HalHeartRate(300.0, sent.append)
+    out = tmp_path / "night.jsonl"
+    with open(out, "w") as output:
+        hr.step(output, 0.0)
+        hr.step(output, cs.HEART_RATE_WINDOW + 1)
+    assert sent == ["hr 1", "hr 0"]
+    assert __import__("json").loads(out.read_text())["heart_rate"]["bpm"] is None

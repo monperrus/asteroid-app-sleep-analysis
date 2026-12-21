@@ -347,6 +347,176 @@ class HeartRateCycle:
         self.collect_until = None
 
 
+SLEEP_HAL = os.environ.get("SLEEP_HAL", "/usr/local/bin/sleep-hal")
+# sensorfw's conversion from m/s^2 to the milli-g sensorfwd reports.
+GRAVITY_RECIPROCAL_THOUSANDS = 101.971621298
+HAL_PERIOD_MS, HAL_LATENCY_MS, HAL_WAKE_MS = 1000, 20000, 20000
+HAL_HR_WARMUP = 10.0          # seconds after the first bpm that are dropped
+HAL_FIRST_SAMPLE_WITHIN = 90.0
+
+
+class HalUnavailable(RuntimeError):
+    """sleep-hal could not record; `remaining` seconds of the night are left."""
+
+    def __init__(self, message, remaining):
+        super().__init__(message)
+        self.remaining = remaining
+
+
+class HalHeartRate:
+    """One reading every `period` seconds through sleep-hal's `hr 1`/`hr 0`.
+
+    The HAL reports a bpm about every second from the moment the PPG is on,
+    with a status that is almost always 0, so the first HAL_HR_WARMUP seconds
+    after the first bpm are dropped and the median of the next
+    HEART_RATE_COLLECT seconds is recorded.
+    """
+
+    def __init__(self, period, send):
+        self.period = period
+        self.send = send
+        self.on_since = None
+        self.first_ts = None
+        self.samples = []
+        self.next_start = boottime()
+
+    def deadline(self):
+        return self.on_since + HEART_RATE_WINDOW if self.on_since is not None else self.next_start
+
+    def step(self, output, now):
+        if self.on_since is None:
+            if now >= self.next_start:
+                self.on_since = now
+                self.first_ts = None
+                self.samples = []
+                self.send("hr 1")
+        elif now >= self.on_since + HEART_RATE_WINDOW:
+            self.finish(output)
+
+    def receive(self, output, timestamp_ns, bpm, status):
+        if self.on_since is None or bpm <= 0:
+            return
+        if self.first_ts is None:
+            self.first_ts = timestamp_ns
+        age = (timestamp_ns - self.first_ts) / 1e9
+        if age >= HAL_HR_WARMUP:
+            self.samples.append((timestamp_ns, status, bpm))
+        if age >= HAL_HR_WARMUP + HEART_RATE_COLLECT:
+            self.finish(output)
+
+    def finish(self, output):
+        self.send("hr 0")
+        if self.samples:
+            bpms = sorted(sample[2] for sample in self.samples)
+            timestamp_ns, status, _ = self.samples[-1]
+            reading = {
+                "sensor_timestamp": timestamp_ns // 1000,
+                "bpm": int(round(bpms[len(bpms) // 2])),
+                "status": status,
+                "samples": len(bpms),
+            }
+            observed = sample_wall_time(timestamp_ns // 1000, time.time(), boottime())
+        else:
+            reading = {"sensor_timestamp": None, "bpm": None, "status": None, "samples": 0}
+            observed = None
+        write_event(output, "heart_rate", {"heart_rate": reading}, observed_epoch=observed)
+        output.flush()
+        self.on_since = None
+        self.next_start = boottime() + self.period
+
+
+def write_hal_movement(output, fields):
+    """Write `a TS_NS X Y Z` (m/s^2) as a movement event in sensorfwd's milli-g."""
+    if len(fields) != 5 or fields[0] != "a":
+        return False
+    timestamp_us = int(fields[1]) // 1000
+    x, y, z = (float(v) * GRAVITY_RECIPROCAL_THOUSANDS for v in fields[2:5])
+    write_event(
+        output,
+        "movement",
+        {"accelerometer": {"sensor_timestamp": timestamp_us, "x": round(x, 3), "y": round(y, 3), "z": round(z, 3)}},
+        observed_epoch=sample_wall_time(timestamp_us, time.time(), boottime()),
+    )
+    return True
+
+
+def run_hal(output_path, duration, heart_rate_period):
+    """Record through sleep-hal (sensorfwd stopped): batched accelerometer.
+
+    Returns the end reason. Raises HalUnavailable when the helper does not
+    start, delivers nothing within HAL_FIRST_SAMPLE_WITHIN seconds, or dies.
+    """
+    started = boottime()
+    deadline = started + duration
+    try:
+        helper = subprocess.Popen(
+            [SLEEP_HAL, str(HAL_PERIOD_MS), str(HAL_LATENCY_MS), str(HAL_WAKE_MS)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
+        )
+    except OSError as error:
+        raise HalUnavailable(str(error), duration) from error
+
+    def send(command):
+        try:
+            helper.stdin.write(command + "\n")
+            helper.stdin.flush()
+        except (BrokenPipeError, ValueError):
+            pass
+
+    heart_rate = HalHeartRate(heart_rate_period or 300.0, send)
+    stop_reason = "done"
+    got_sample = False
+    next_battery_check = started
+    try:
+        with open(output_path, "a", encoding="utf-8") as output:
+            STATUS.publish()
+            while True:
+                now = boottime()
+                if now >= deadline:
+                    break
+                if not got_sample and now - started > HAL_FIRST_SAMPLE_WITHIN:
+                    raise HalUnavailable("no accelerometer sample", deadline - now)
+                if now >= next_battery_check:
+                    capacity = battery_capacity()
+                    next_battery_check = now + BATTERY_CHECK_EVERY
+                    if capacity is not None and capacity < BATTERY_FLOOR:
+                        write_event(output, "stopped", {"reason": "battery_floor", "capacity": capacity})
+                        print(f"Stopped: battery at {capacity}%.", file=sys.stderr)
+                        stop_reason = "battery"
+                        break
+                heart_rate.step(output, now)
+                wait = min(SELECT_TIMEOUT, deadline - now, heart_rate.deadline() - now)
+                readable, _, _ = select.select([helper.stdout], [], [], max(0.0, wait))
+                if not readable:
+                    continue
+                line = helper.stdout.readline()
+                if not line:
+                    raise HalUnavailable(f"sleep-hal exited ({helper.wait()})", deadline - boottime())
+                fields = line.split()
+                if write_hal_movement(output, fields):
+                    got_sample = True
+                elif fields[0] == "h" and len(fields) == 4:
+                    heart_rate.receive(output, int(fields[1]), float(fields[2]), int(fields[3]))
+                elif fields[0] == "tick":
+                    output.flush()
+                    STATUS.publish()
+            output.flush()
+    finally:
+        if helper.stdin:
+            helper.stdin.close()
+        try:
+            # On EOF the helper flushes the FIFO; keep what it prints.
+            rest, _ = helper.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            helper.kill()
+            rest = ""
+        if rest:
+            with open(output_path, "a", encoding="utf-8") as output:
+                for line in rest.splitlines():
+                    write_hal_movement(output, line.split())
+    return stop_reason
+
+
 def interrupt(signum, frame):
     raise KeyboardInterrupt
 
@@ -371,6 +541,24 @@ def main():
 
     directory = os.path.dirname(os.path.abspath(output_path))
     os.makedirs(directory, exist_ok=True)
+    if os.environ.get("SLEEP_SOURCE", "sensorfwd") == "hal":
+        end_reason = "error"
+        try:
+            end_reason = run_hal(output_path, duration, heart_rate_period)
+            return 0
+        except HalUnavailable as error:
+            # The night goes on through sensorfwd rather than being lost.
+            print(f"sleep-hal: {error}; recording through sensorfwd", file=sys.stderr)
+            duration = max(1.0, error.remaining)
+            subprocess.run(["systemctl", "start", "sensorfwd.service"], check=False)
+            time.sleep(3)
+        except KeyboardInterrupt:
+            print("Stopped by user.", file=sys.stderr)
+            end_reason = "user"
+            return 0
+        finally:
+            if end_reason != "error":
+                STATUS.publish("stopped", end_reason)
     pid = os.getpid()
     accelerometer_session = None
     stop_reason = ""

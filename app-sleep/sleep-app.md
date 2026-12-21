@@ -7,6 +7,25 @@ be treated as clinical-grade data.
 
 ## Step 1: capture an overnight sensor log
 
+By default the recorder reads the sensor hub without sensorfwd.
+`sleep-hal` (C, root) opens the Android sensors HAL, asks the accelerometer
+for one sample per second delivered at most every 20 s (the BMI160 holds
+3000 in its FIFO), and wakes the watch every 20 s with a
+`CLOCK_BOOTTIME_ALARM` to flush it, so the watch sleeps between drains. The
+watch repo's `sensorfw-batching/` measured 99 % of seconds kept with the watch
+suspended 93 % of the time at 60 s latency (2026-11-22). The hub hands
+samples over in chunks of one latency's worth whatever the flush, so at 60 s
+a stop lost up to the last minute; at 20 s it loses a few seconds. Heart rate has no
+FIFO: `sleep-hal` switches it on every 300 s, the first 10 s after the first
+bpm are dropped (the HAL's status is almost always 0, so it cannot mark the
+PPG's warm-up) and the median of the next 15 s is recorded.
+`collect_sensors.py` drives it (`SLEEP_SOURCE=hal`) and writes the same
+events as below, the accelerometer converted to sensorfwd's milli-g. sensorfwd
+is stopped for the night, since two HAL clients fight over the sensors; if
+`sleep-hal` fails to start, delivers nothing in 90 s or dies, the collector
+starts sensorfwd and records the rest of the night through it as described
+next.
+
 `collect_sensors.py` streams accelerometer samples from sensorfwd's data
 socket (`/run/sensord.sock`, requested interval 1 s; the HAL delivers about
 every 0.65–1 s) and blocks until sensorfwd sends data. It never polls, so
@@ -65,7 +84,7 @@ A recording lasts ten hours unless stopped. It writes:
 
 The `sleep-recorder.service` system service prevents launcher shutdown from
 stopping the recording. Starting an already active service is a no-op. It
-starts `sensorfwd` immediately before the recording and stops it afterwards;
+stops `sensorfwd` for the recording (and starts it after only if it ran);
 it also turns Wi-Fi, Bluetooth and the always-on display off for the
 recording and each back on after, if it was on (Bluetooth through BlueZ, so
 bluesleep holds no wake lock).

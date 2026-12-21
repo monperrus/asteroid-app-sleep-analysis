@@ -21,6 +21,7 @@ install -o "$user" -g "$user" -m 700 "$src/sleep-recorder-service.sh" "$home/.lo
 install -o "$user" -g "$user" -m 755 "$src/qml-run-sleep" "$home/.local/bin/qml-run-sleep"
 install -o "$user" -g "$user" -m 644 "$src/sleep.qml" "$home/.local/share/qml-apps/sleep.qml"
 install -m 755 "$src/sleep-control.sh" /usr/local/bin/sleep-control
+install -m 755 "$src/sleep-hal" /usr/local/bin/sleep-hal
 install -m 644 "$src/sleep-recorder.service" "$src/sleep-control.path" "$src/sleep-control.service" \
     /etc/systemd/system/
 install -m 644 "$src/sleep-recorder.desktop" /usr/share/applications/sleep-recorder.desktop
