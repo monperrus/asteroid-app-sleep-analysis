@@ -1,5 +1,5 @@
 [Unit]
-Description=Ten-hour sleep movement and heart-rate recording
+Description=Sleep: ten-hour movement and heart-rate recording
 
 [Service]
 Type=simple
@@ -8,11 +8,15 @@ Group=ceres
 Environment=HOME=/home/ceres
 ExecStartPre=+/bin/systemctl start sensorfwd.service
 # Wi-Fi associated all night kept the AP awake: 73 mA on 2026-12-20/21 against
-# 38-43 mA without it. It is off for the recording and back on after only if
-# it was on. The marker comes first, so a stop between the two steps restores.
+# 38-43 mA without it. Wi-Fi and Bluetooth are off for the recording, and each
+# comes back after only if it was on. Each marker is written before its radio
+# goes off, so a stop in between still restores it. Bluetooth goes off through
+# BlueZ, never rfkill or connmanctl, which leave bluesleep holding a wake lock.
 ExecStartPre=+/bin/sh -c 'if connmanctl technologies | grep -A2 "Type = wifi" | grep -q "Powered = True"; then touch /run/sleep-recorder-disabled-wifi && connmanctl disable wifi; fi; true'
+ExecStartPre=+/bin/sh -c 'if bluetoothctl show | grep -q "Powered: yes"; then touch /run/sleep-recorder-disabled-bluetooth && bluetoothctl power off; fi; true'
 ExecStart=/home/ceres/.local/bin/sleep-recorder-service
 ExecStopPost=+/bin/systemctl stop sensorfwd.service
+ExecStopPost=+/bin/sh -c 'if [ -e /run/sleep-recorder-disabled-bluetooth ]; then rm -f /run/sleep-recorder-disabled-bluetooth; bluetoothctl power on; fi; true'
 ExecStopPost=+/bin/sh -c 'if [ -e /run/sleep-recorder-disabled-wifi ]; then rm -f /run/sleep-recorder-disabled-wifi; connmanctl enable wifi; fi; true'
 Restart=no
 

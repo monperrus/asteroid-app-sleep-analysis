@@ -1,0 +1,8 @@
+[Unit]
+Description=Sleep: watch for the app's start/stop commands
+
+[Path]
+PathModified=/home/ceres/.local/state/sleep-recorder/command
+
+[Install]
+WantedBy=multi-user.target

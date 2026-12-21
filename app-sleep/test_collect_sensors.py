@@ -46,3 +46,35 @@ def test_real_watch_heart_rate_bytes():
     raw = bytes.fromhex("01000000f4988b6f00000000010000005e000000")
     ((ts, status, bpm),) = cs.FrameParser(cs.HEART_RATE_RECORD).feed(raw)
     assert (ts, status, bpm) == (0x6F8B98F4, 1, 94)
+
+
+def test_status_counts_and_publishes(tmp_path, monkeypatch):
+    path = tmp_path / "status"
+    status = cs.Status(str(path))
+    monkeypatch.setattr(cs, "STATUS", status)
+    for _ in range(3):
+        cs.write_event(_Sink(), "movement", {"accelerometer": {}})
+    cs.write_event(_Sink(), "heart_rate", {"heart_rate": {"bpm": None}})
+    cs.write_event(_Sink(), "heart_rate", {"heart_rate": {"bpm": 57}})
+    status.publish(now=100.0)
+    lines = path.read_text().splitlines()
+    assert lines[0].split()[0] == "running"
+    assert lines[1:] == ["movement 3", "heart_rate 1 57"]
+    # Rate-limited while running, but a stop is always written.
+    cs.write_event(_Sink(), "movement", {"accelerometer": {}})
+    status.publish(now=110.0)
+    assert path.read_text().splitlines()[1] == "movement 3"
+    status.publish("stopped", "user", now=111.0)
+    lines = path.read_text().splitlines()
+    assert lines[0].split()[0] == "stopped" and lines[0].split()[3] == "user"
+    assert lines[1] == "movement 4"
+
+
+def test_status_without_a_path_writes_nothing(tmp_path):
+    cs.Status("").publish("stopped", "user")
+    assert list(tmp_path.iterdir()) == []
+
+
+class _Sink:
+    def write(self, text):
+        pass

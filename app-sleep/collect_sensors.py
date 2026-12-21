@@ -43,6 +43,7 @@ HEART_RATE_COLLECT = 15.0     # seconds of valid readings per cycle (median)
 BATTERY_FLOOR = 10            # percent; below it the recording stops
 BATTERY_CHECK_EVERY = 300.0   # seconds
 SELECT_TIMEOUT = 30.0         # bounds latency while awake; pauses in suspend
+STATUS_EVERY = 30.0           # seconds between status file updates, while awake
 
 
 def usage():
@@ -156,7 +157,61 @@ def sample_wall_time(timestamp_us, wall_now, boottime_now):
     return wall_now - (boottime_now - timestamp_us / 1e6)
 
 
+class Status:
+    """The recording's state for the Sleep app, in a small file replaced atomically.
+
+    Three lines: `running|stopped STARTED UPDATED [REASON]` (unix seconds),
+    `movement N`, `heart_rate N BPM` (N readings with a bpm, BPM the last one
+    or `-`). It is rewritten at most every STATUS_EVERY seconds while the
+    collector is awake anyway, so it adds no wakeup of its own.
+    """
+
+    def __init__(self, path):
+        self.path = path
+        self.started = time.time()
+        self.movement = 0
+        self.heart_rate = 0
+        self.last_bpm = None
+        self.next_write = 0.0
+
+    def count(self, event_type, payload):
+        if event_type == "movement":
+            self.movement += 1
+        elif event_type == "heart_rate":
+            bpm = payload["heart_rate"].get("bpm")
+            if bpm:
+                self.heart_rate += 1
+                self.last_bpm = bpm
+
+    def text(self, state, reason=""):
+        head = f"{state} {int(self.started)} {int(time.time())}"
+        if reason:
+            head += f" {reason}"
+        bpm = self.last_bpm if self.last_bpm else "-"
+        return f"{head}\nmovement {self.movement}\nheart_rate {self.heart_rate} {bpm}\n"
+
+    def publish(self, state="running", reason="", now=None):
+        if not self.path:
+            return
+        now = boottime() if now is None else now
+        if state == "running" and now < self.next_write:
+            return
+        self.next_write = now + STATUS_EVERY
+        temporary = self.path + ".tmp"
+        try:
+            with open(temporary, "w", encoding="utf-8") as status_file:
+                status_file.write(self.text(state, reason))
+            os.chmod(temporary, 0o644)
+            os.replace(temporary, self.path)
+        except OSError as error:
+            print(f"status: {error}", file=sys.stderr)
+
+
+STATUS = Status(os.environ.get("SLEEP_STATUS_FILE", ""))
+
+
 def write_event(output, event_type, payload, observed_epoch=None):
+    STATUS.count(event_type, payload)
     output.write(
         json.dumps(
             {
@@ -318,6 +373,8 @@ def main():
     os.makedirs(directory, exist_ok=True)
     pid = os.getpid()
     accelerometer_session = None
+    stop_reason = ""
+    end_reason = "error"   # replaced unless an exception ends the recording
     heart_rate = HeartRateCycle(heart_rate_period, pid)
     accelerometer_path = f"{MANAGER_PATH}/{ACCELEROMETER}"
 
@@ -335,6 +392,7 @@ def main():
             parser = FrameParser()
             deadline = boottime() + duration
             next_battery_check = boottime()
+            STATUS.publish()
 
             while True:
                 now = boottime()
@@ -345,6 +403,7 @@ def main():
                     next_battery_check = now + BATTERY_CHECK_EVERY
                     if capacity is not None and capacity < BATTERY_FLOOR:
                         write_event(output, "stopped", {"reason": "battery_floor", "capacity": capacity})
+                        stop_reason = "battery"
                         print(f"Stopped: battery at {capacity}%.", file=sys.stderr)
                         break
                 try:
@@ -362,6 +421,7 @@ def main():
                     except RuntimeError as error:
                         print(f"heart rate: {error}", file=sys.stderr)
                         heart_rate.release()
+                STATUS.publish()
                 if sock not in readable:
                     continue
                 data = sock.recv(65536)
@@ -383,9 +443,12 @@ def main():
                         observed_epoch=sample_wall_time(timestamp_us, wall_now, boot_now),
                     )
                 output.flush()
+        end_reason = stop_reason or "done"
     except KeyboardInterrupt:
         print("Stopped by user.", file=sys.stderr)
+        end_reason = "user"
     finally:
+        STATUS.publish("stopped", end_reason)
         heart_rate.release()
         stop_and_release(ACCELEROMETER, "AccelerometerSensor", accelerometer_session, pid)
 

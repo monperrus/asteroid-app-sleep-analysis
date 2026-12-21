@@ -1,0 +1,6 @@
+[Unit]
+Description=Sleep: apply the app's start/stop command
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sleep-control

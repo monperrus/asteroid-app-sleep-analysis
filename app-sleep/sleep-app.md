@@ -10,8 +10,9 @@ be treated as clinical-grade data.
 `collect_sensors.py` streams accelerometer samples from sensorfwd's data
 socket (`/run/sensord.sock`, requested interval 1 s; the HAL delivers about
 every 0.65–1 s) and blocks until sensorfwd sends data. It never polls, so
-it never wakes the watch by itself. Heart rate is streamed the same way: every
-bpm the sensor hub reports, ~1 Hz after a ~11 s PPG warm-up. Movement and
+it never wakes the watch by itself. Heart rate is read once every 300 s: the
+HRM is started, and the median of up to 15 s of readings after the PPG's
+warm-up is recorded. Movement and
 heart rate are separate timestamped JSON Lines events. A movement event has
 this shape:
 
@@ -26,14 +27,15 @@ or the watch is off the wrist):
 {"type":"heart_rate","observed_at":"2026-11-17T05:45:00.230Z","monotonic_ns":2360801138059,"heart_rate":{"sensor_timestamp":2360799758,"bpm":103,"status":1,"samples":1}}
 ```
 
-Heart rate is continuous because sparser readings are too coarse for staging:
-published wrist staging (Walch et al., SLEEP 2019, Apple Watch) used bpm at
-~0.2 Hz with 30 s epochs, and `analyze_sleep.py` needs at least one bpm per
-30 s epoch for its 2.5 min variability feature. A 10 min cycle could miss a
-whole early-night REM period. `collect_sensors.py OUT DURATION 1 600` still
-takes one 15 s median reading per 600 s (`samples` = readings in the median,
-0 with `bpm` `null` when none came within 90 s), for when battery matters more
-than staging.
+Heart rate is sparse for battery, at a cost to staging. Streamed, the HRM
+reports every 1-2 s whatever interval is asked (0 and 30 000 ms measured
+2026-12-21), which wakes the watch every 1-2 s all night. One reading per
+300 s (`samples` = readings in the median, 0 with `bpm` `null` when none came
+within 90 s) leaves `analyze_sleep.py`'s variability feature almost empty:
+the 2026-12-20/21 night resampled that way kept its sleep onset, offset and
+total sleep, but its REM share fell from 10 % to 0.2 %. Published wrist
+staging (Walch et al., SLEEP 2019) used bpm at ~0.2 Hz. Continuous heart
+rate is still `collect_sensors.py OUT DURATION 1 0`.
 
 `sensor_timestamp` is `CLOCK_BOOTTIME` in microseconds, which keeps counting
 during suspend. `observed_at` is the sample's own time, derived from it, so a
@@ -52,29 +54,37 @@ D-Bus `heartRate` reads were cached values: `sensor_timestamp` never changed
 and a reading could be stale. The previous version is
 `36e0c29:app-sleep/collect_sensors.py`.
 
-The launcher tile starts a ten-hour recording. It writes:
+A recording lasts ten hours unless stopped. It writes:
 
 - JSONL data to `/home/ceres/sleep-recordings/sleep-<UTC timestamp>.jsonl`
 - the collector's diagnostic output to a matching `.log` file
 - its active PID to `/home/ceres/.local/state/sleep-recorder/recording.pid`
+- its state for the app to `/home/ceres/.local/state/sleep-recorder/status`,
+  at most every 30 s: `running|stopped STARTED UPDATED [REASON]`,
+  `movement N`, `heart_rate N LAST_BPM`
 
 The `sleep-recorder.service` system service prevents launcher shutdown from
 stopping the recording. Starting an already active service is a no-op. It
 starts `sensorfwd` immediately before the recording and stops it afterwards;
-it also turns Wi-Fi off for the recording and back on after, if it was on.
-The streaming recorder costs 38-43 mA with the AP awake about 55 % of the
-night (heart rate reports every 1-2 s and ignores `setInterval`); with Wi-Fi
-associated too it cost 73 mA (2026-12-20/21). It removes the PID file when the recording
-ends. Data files are created with owner-only permissions.
+it also turns Wi-Fi and Bluetooth off for the recording and each back on
+after, if it was on (Bluetooth through BlueZ, so bluesleep holds no wake lock).
+With continuous heart rate the recorder cost 38-43 mA, the AP awake about 55 %
+of the night; with Wi-Fi associated too it cost 73 mA (2026-12-20/21). It
+removes the PID file when the recording ends. Data files are created with owner-only permissions.
 
 ## Current user flow
 
-Open **Start Sleep Recording (10h)** in the AsteroidOS launcher before going
-to bed. A silent banner confirms that the service is running or reports a
-start failure, then clears after four seconds. The display follows its normal
-blanking timers. The service continues in the background when the display
-blanks. The recording finishes after ten hours
-or can be stopped from a shell with:
+Open **Sleep** in the AsteroidOS launcher before going to bed and touch
+START: the button turns amber (STARTING) and the watch buzzes; after about
+12 s it turns red (STOP). While recording, the app shows the elapsed time,
+the number of movement samples and heart-rate readings and the last bpm,
+updated every 30 s. Hold STOP for one second to end the recording; the app
+then shows how the last recording ended (stopped, finished, low battery).
+The app writes `start|stop UNIXTIME` to
+`~/.local/state/sleep-recorder/command`; `sleep-control.path` (system) turns
+that into `systemctl start|stop sleep-recorder.service`. The display follows
+its normal blanking timers and the recording goes on with the app closed.
+From a shell:
 
 ```sh
 echo "" | sudo -S systemctl stop sleep-recorder.service

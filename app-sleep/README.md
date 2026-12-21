@@ -10,28 +10,26 @@ clinical-grade data.
 | File | Purpose |
 |---|---|
 | `sleep-app.md` | design + usage record (event format, flow, next steps) |
-| `collect_sensors.py` | collector: accelerometer streamed from the sensorfwd socket (~1 Hz) + heart rate streamed (~1 Hz) → JSONL; stops below 10 % battery (no Python D-Bus deps) |
+| `collect_sensors.py` | collector: accelerometer streamed from the sensorfwd socket (~1 Hz) + one heart-rate reading per 300 s → JSONL and a status file; stops below 10 % battery (no Python D-Bus deps) |
 | `test_collect_sensors.py` | host tests for the frame parser and timestamp mapping (`python3 -m pytest -q test_collect_sensors.py`) |
 | `sleep-recorder.service` | systemd **system** unit (survives launcher death), runs the recorder as ceres |
 | `sleep-recorder-service.sh` | the service's main process (10 h recording, PID file, traps) |
-| `sleep-recorder-launcher.sh` | starts the service and shows a brief, silent AsteroidOS banner |
-| `sleep-recorder.desktop` | launcher tile — "Start Sleep Recording (10h)", `ios-moon-outline` |
+| `sleep.qml` | the **Sleep** app: START/STOP, elapsed time, movement and heart-rate counts, last bpm |
+| `qml-run-sleep` | `/usr/bin/qml` with the file access the app needs (status read, command write) |
+| `sleep-control.path`, `sleep-control.service`, `sleep-control.sh` | system units + script: the app's command file → `systemctl start/stop sleep-recorder.service` |
+| `sleep-recorder.desktop` | launcher tile — "Sleep", `ios-moon-outline` |
+| `install-on-watch.sh` | installs all of the above, run as root on the watch |
 | `fetch-sleep-recording.sh` | host-side: pull newest `.jsonl` into this repository's root, for `analyze_sleep.py` |
 
 ## Install on the watch
 
 ```
-scp collect_sensors.py ceres@192.168.0.101:/home/ceres/
-scp sleep-recorder-service.sh ceres@192.168.0.101:/home/ceres/.local/bin/sleep-recorder-service
-scp sleep-recorder-launcher.sh ceres@192.168.0.101:/home/ceres/.local/bin/sleep-recorder-launcher
-scp sleep-recorder.desktop sleep-recorder.service ceres@192.168.0.101:/home/ceres/
-echo "" | sudo -S sh -c '
-    cp sleep-recorder.service /etc/systemd/system/ &&
-    cp sleep-recorder.desktop /usr/share/applications/ &&
-    chmod 700 /home/ceres/.local/bin/sleep-recorder-* &&
-    systemctl daemon-reload'
-systemctl --user restart asteroid-launcher.service   # from a user session
+adb push app-sleep /tmp/app-sleep && adb shell sh /tmp/app-sleep/install-on-watch.sh
 ```
+
+or over Wi-Fi: `scp -r app-sleep ceres@WATCH:/tmp/`, then on the watch
+`echo "" | sudo -S sh /tmp/app-sleep/install-on-watch.sh`. It restarts the
+launcher, so the **Sleep** tile appears at once.
 
 Requires `python3-core python3-json` on the watch.
 
@@ -39,5 +37,5 @@ Requires `python3-core python3-json` on the watch.
 
 - JSONL + diagnostic `.log` per night in `/home/ceres/sleep-recordings/`
 - PID file `/home/ceres/.local/state/sleep-recorder/recording.pid`
-- Stop early: `echo "" | sudo -S systemctl stop sleep-recorder.service`
+- Stop early: hold STOP in the Sleep app, or `echo "" | sudo -S systemctl stop sleep-recorder.service`
 - Analysis lives at this repository's root (`analyze_sleep.py`)

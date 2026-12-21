@@ -27,6 +27,8 @@ trap cleanup EXIT
 trap stop INT TERM
 
 echo "$$" > "$pid_file"
-# 1 s accelerometer interval, heart rate streamed continuously (0); see
-# app-sleep/sleep-app.md for why sparser heart rate is too coarse for staging.
-python3 "$collector" "$output" "$duration_seconds" 1 0 >"$log" 2>&1
+# 1 s accelerometer interval; one heart-rate reading every 300 s (the median
+# of up to 15 s of readings, after the PPG's warm-up): continuous heart rate
+# reports every 1-2 s and kept the watch awake all night (sleep-app.md).
+SLEEP_STATUS_FILE="$state/status" \
+    python3 "$collector" "$output" "$duration_seconds" 1 300 >"$log" 2>&1
