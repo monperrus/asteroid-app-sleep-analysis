@@ -66,8 +66,9 @@ A recording lasts ten hours unless stopped. It writes:
 The `sleep-recorder.service` system service prevents launcher shutdown from
 stopping the recording. Starting an already active service is a no-op. It
 starts `sensorfwd` immediately before the recording and stops it afterwards;
-it also turns Wi-Fi and Bluetooth off for the recording and each back on
-after, if it was on (Bluetooth through BlueZ, so bluesleep holds no wake lock).
+it also turns Wi-Fi, Bluetooth and the always-on display off for the
+recording and each back on after, if it was on (Bluetooth through BlueZ, so
+bluesleep holds no wake lock).
 With continuous heart rate the recorder cost 38-43 mA, the AP awake about 55 %
 of the night; with Wi-Fi associated too it cost 73 mA (2026-12-20/21). It
 removes the PID file when the recording ends. Data files are created with owner-only permissions.

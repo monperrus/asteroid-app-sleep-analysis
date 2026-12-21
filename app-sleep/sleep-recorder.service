@@ -14,8 +14,12 @@ ExecStartPre=+/bin/systemctl start sensorfwd.service
 # BlueZ, never rfkill or connmanctl, which leave bluesleep holding a wake lock.
 ExecStartPre=+/bin/sh -c 'if connmanctl technologies | grep -A2 "Type = wifi" | grep -q "Powered = True"; then touch /run/sleep-recorder-disabled-wifi && connmanctl disable wifi; fi; true'
 ExecStartPre=+/bin/sh -c 'if bluetoothctl show | grep -q "Powered: yes"; then touch /run/sleep-recorder-disabled-bluetooth && bluetoothctl power off; fi; true'
+# The always-on display (mce's low-power mode) is off for the night too, and
+# back on after only if it was on; same marker-first pattern.
+ExecStartPre=+/bin/sh -c 'if mcetool | grep -q "^Use low power mode: *enabled"; then touch /run/sleep-recorder-disabled-lpm && mcetool --set-low-power-mode=disabled; fi; true'
 ExecStart=/home/ceres/.local/bin/sleep-recorder-service
 ExecStopPost=+/bin/systemctl stop sensorfwd.service
+ExecStopPost=+/bin/sh -c 'if [ -e /run/sleep-recorder-disabled-lpm ]; then rm -f /run/sleep-recorder-disabled-lpm; mcetool --set-low-power-mode=enabled; fi; true'
 ExecStopPost=+/bin/sh -c 'if [ -e /run/sleep-recorder-disabled-bluetooth ]; then rm -f /run/sleep-recorder-disabled-bluetooth; bluetoothctl power on; fi; true'
 ExecStopPost=+/bin/sh -c 'if [ -e /run/sleep-recorder-disabled-wifi ]; then rm -f /run/sleep-recorder-disabled-wifi; connmanctl enable wifi; fi; true'
 Restart=no

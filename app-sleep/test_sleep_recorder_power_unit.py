@@ -39,3 +39,12 @@ def test_recorder_turns_bluetooth_off_through_bluez_and_restores_it() -> None:
     # rfkill or connmanctl would cut the chip under bluesleep, which then holds a wake lock.
     commands = "\n".join(line for line in recorder.splitlines() if line.startswith("Exec"))
     assert "rfkill" not in commands and "disable bluetooth" not in commands
+
+
+def test_recorder_turns_always_on_display_off_and_restores_it() -> None:
+    recorder = (ROOT / "sleep-recorder.service").read_text()
+    start = next(line for line in recorder.splitlines() if "--set-low-power-mode=disabled" in line)
+    stop = next(line for line in recorder.splitlines() if "--set-low-power-mode=enabled" in line)
+    assert start.startswith("ExecStartPre=+") and stop.startswith("ExecStopPost=+")
+    assert start.index("touch /run/sleep-recorder-disabled-lpm") < start.index("--set-low-power-mode=disabled")
+    assert "[ -e /run/sleep-recorder-disabled-lpm ]" in stop
