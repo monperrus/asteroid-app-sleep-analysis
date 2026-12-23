@@ -66,6 +66,11 @@ own night's bootstrap 90 % range is 2.0-2.8; five pooled lab nights give 2.5-2.8
 On the own night, large movements that end in a new position (tilt > 30
 degrees) are 3.9-4.0/h for any cut from 2.08 to 3.0.
 
+A limit seen the same day: in the awake session (`2026-12-23-body-rolls.md`),
+at 2 samples/s, all 10 arm-only moves are above the cut, like all 10 body rolls.
+So "large" does not exclude a big deliberate arm move; the heart rate only
+says that in sleep the large movements are, as a group, whole-body ones.
+
 ## Follow-up, registered 2026-12-23 before the nights exist
 The first 5 own nights after 2026-12-23 with at least 5 h recorded off the
 charger and less than 5 % of the time in gaps over 2 s, pooled, one mixture:
