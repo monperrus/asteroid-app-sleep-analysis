@@ -77,6 +77,22 @@ heart-rate cadences. The counting error of one night is about 0.6/h, so
 compare averages over several nights, not single nights. `--battery-logs` cuts a
 recording that went on while the watch was charging.
 
+## REM
+
+Not reported. Trained and scored on 30 people with polysomnography (PhysioNet
+`sleep-accel`, one subject held out at a time), movement + continuous heart
+rate reaches a kappa of 0.39 for REM, and misses the REM share of a night by
+7.5 points (median): below the rule fixed beforehand in
+[`prereg/2026-12-23-rem-vs-psg.md`](prereg/2026-12-23-rem-vs-psg.md). With one
+heart-rate reading per 5 min it is 0.24. `analyze_sleep.py` labels such epochs
+`unknown1`; `--rem` brings the old label back.
+
+```
+python3 fetch_sleep_accel.py data/sleep-accel          # 30 MB kept, 2 GB downloaded
+python3 rem_model.py score data/sleep-accel            # 2 min on 8 cores
+python3 rem_model.py nights data/sleep-accel night.jsonl...
+```
+
 ## Comparing with the Zeblaze watch
 
 Wearing the Zeblaze on the same night gives a second staging (`zeblaze-ble
@@ -95,7 +111,7 @@ Zeblaze night overlaps the recording.
 ### Dual-wear night protocol
 
 For the series pre-registered in `prereg/2026-11-27-deep-vs-zeblaze.md`
-(5 nights).
+(5 nights; abandoned 2026-12-23, the Zeblaze is not trusted as a reference).
 
 Evening:
 1. Charge the AsteroidOS watch to ≥ 95 %: the recorder stops at 9 %, which
@@ -124,7 +140,7 @@ Morning:
 
 ## Stages
 
-`wake` / `light` / `deep` / `rem`, plus `unknown1`: movement-suppressed
+`wake` / `light` / `deep` (and `rem` with `--rem`), plus `unknown1`: movement-suppressed
 epochs with HR variability too high to trust as deep sleep, but not high
 enough to call REM. See `TODO.md` for why this is a separate label instead
 of being folded into `deep` or `rem`, and the competing hypotheses for what

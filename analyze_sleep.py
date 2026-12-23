@@ -28,6 +28,8 @@ def parse_args():
                    help=f"calibration file to write (--calibrate) or read (--analyze), default {CALIBRATION_PATH.name}")
     p.add_argument("--epochs", type=Path,
                    help="also write each 30 s epoch's stage to this CSV (start_unix,stage), for compare_reference.py")
+    p.add_argument("--rem", action="store_true",
+                   help="label REM separately, as before 2026-12-23 (unreliable, see prereg/2026-12-23-rem-vs-psg.md)")
     return p.parse_args()
 
 args = parse_args()
@@ -307,6 +309,12 @@ for j, i in enumerate(twitch_idx):
     if twitch_labels[j] == rem_label:
         epoch_stage[i] = "rem"
 
+# REM is not reported: movement + heart rate failed the pre-registered test
+# against polysomnography (prereg/2026-12-23-rem-vs-psg.md, STOP). "Still, or
+# nearly, with an unstable heart rate" is what unknown1 already says.
+if not args.rem:
+    epoch_stage[epoch_stage == "rem"] = "unknown1"
+
 # A centered 5-epoch hr_var window can briefly cross the unknown1 threshold
 # because of a single HR excursion. Do not let that windowing artifact split a
 # stable surrounding stage: absorb an unknown1 island shorter than one complete
@@ -346,7 +354,7 @@ print(f"WASO (wake after onset): {fmt_dur(waso_epochs)}")
 print(f"Total sleep time  : {fmt_dur(sleep_epochs_in_window)}")
 print(f"Sleep efficiency  : {sleep_epochs_in_window/in_bed_epochs*100:.1f}%")
 print()
-for name in ["light","deep","rem","unknown1"]:
+for name in ["light", "deep", *(["rem"] if args.rem else []), "unknown1"]:
     n = (epoch_stage[window]==name).sum()
     pct = n/sleep_epochs_in_window*100 if sleep_epochs_in_window else 0
     print(f"  {name:8s}: {fmt_dur(n):8s} ({pct:.1f}% of sleep)")

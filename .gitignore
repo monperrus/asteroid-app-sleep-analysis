@@ -9,6 +9,7 @@ calibration.json
 *_stages.png
 *_stages.html
 turns.png
+data/
 
 # scratch plans, never committed
 plan-*.md
