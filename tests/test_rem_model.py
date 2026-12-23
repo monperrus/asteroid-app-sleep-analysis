@@ -49,3 +49,14 @@ def test_cadence_keeps_one_15_s_median_per_period():
     times, values = rm.heart_rate_at(t, t, 0, 600, 300)
     assert times.tolist() == [7.5, 307.5]
     assert values.tolist() == [7.0, 307.0]
+
+
+def test_breathing_rate_and_its_variability():
+    rng = np.random.default_rng(0)
+    t = np.arange(0, 3600, 0.5)
+    hz = np.where(t < 1800, 0.25, 0.25 + 0.08 * np.sign(np.sin(t / 45)))  # regular, then irregular
+    acc = np.column_stack([t, 0.002 * np.sin(2 * np.pi * np.cumsum(hz) / 2), np.zeros_like(t), np.ones_like(t)])
+    acc[:, 1:] += rng.normal(0, 0.0003, (len(t), 3))
+    f = rm.breathing(acc, 0.0, 120)
+    assert abs(f[10:50, 0]).max() < 1.0          # steady at the night's median
+    assert f[70:110, 3].mean() > 5 * f[10:50, 3].mean()

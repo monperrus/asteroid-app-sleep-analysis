@@ -73,7 +73,9 @@ python3 turns.py sleep-*Z.jsonl --battery-logs ../watch/battery-logs --plot turn
 One line per night: how often the wrist's direction to gravity changed by more
 than 45 degrees, per hour between sleep onset and offset. It needs the
 accelerometer only, so it is comparable across recorder versions and
-heart-rate cadences. The counting error of one night is about 0.6/h, so
+heart-rate cadences. These are wrist turns: a guided session told body rolls
+from arm moves in only 15 of 20 cases
+([`prereg/2026-12-23-body-rolls.md`](prereg/2026-12-23-body-rolls.md)). The counting error of one night is about 0.6/h, so
 compare averages over several nights, not single nights. `--battery-logs` cuts a
 recording that went on while the watch was charging.
 
@@ -84,7 +86,9 @@ Not reported. Trained and scored on 30 people with polysomnography (PhysioNet
 rate reaches a kappa of 0.39 for REM, and misses the REM share of a night by
 7.5 points (median): below the rule fixed beforehand in
 [`prereg/2026-12-23-rem-vs-psg.md`](prereg/2026-12-23-rem-vs-psg.md). With one
-heart-rate reading per 5 min it is 0.24. `analyze_sleep.py` labels such epochs
+heart-rate reading per 5 min it is 0.24. Breathing, read from the accelerometer, lifts
+that to 0.32 at no battery cost, still not enough
+([`prereg/2026-12-23-rem-breathing.md`](prereg/2026-12-23-rem-breathing.md)). `analyze_sleep.py` labels such epochs
 `unknown1`; `--rem` brings the old label back.
 
 ```

@@ -8,7 +8,8 @@
 DATASET_DIR holds, per subject of PhysioNet sleep-accel 1.0.0,
 `<id>_labeled_sleep.txt`, `<id>_heartrate.txt` and `<id>_acc.npz` (array `a`:
 seconds, x, y, z in g, one sample per 0.5 s). The question, the model and the
-decision rule are fixed in prereg/2026-12-23-rem-vs-psg.md.
+decision rule are fixed in prereg/2026-12-23-rem-vs-psg.md, and for breathing
+in prereg/2026-12-23-rem-breathing.md.
 """
 
 from __future__ import annotations
@@ -85,6 +86,31 @@ def features(acc: np.ndarray, hr_t: np.ndarray, hr: np.ndarray, start: float, n:
     return {"time": hours[:, None], "movement": np.column_stack(movement), "heart": np.column_stack(heart)}
 
 
+def breathing(acc: np.ndarray, start: float, n: int) -> np.ndarray:
+    """Per-epoch breathing features from the strongest 0.13-0.5 Hz component in the 60 s around the epoch."""
+    rate_hz = 2.0
+    grid = np.arange(start - 30, start + n * EPOCH_S + 30, 1 / rate_hz)
+    x = np.column_stack([np.interp(grid, acc[:, 0], acc[:, k]) for k in (1, 2, 3)])
+    size, step = int(60 * rate_hz), int(EPOCH_S * rate_hz)
+    ramp = np.arange(size) - (size - 1) / 2
+    window = np.hanning(size)[:, None]
+    freq = np.fft.rfftfreq(1024, 1 / rate_hz)
+    band = (freq >= 0.13) & (freq <= 0.5)
+    rate, share, power = np.empty(n), np.empty(n), np.empty(n)
+    for i in range(n):
+        y = x[i * step + step // 2:i * step + step // 2 + size]
+        y = y - y.mean(axis=0)
+        y = y - np.outer(ramp, ramp @ y / (ramp @ ramp))
+        spectrum = (np.abs(np.fft.rfft(y * window, 1024, axis=0)) ** 2).sum(axis=1)
+        peak = freq[np.argmax(np.where(band, spectrum, 0))]
+        total = spectrum[band].sum() + 1e-12
+        rate[i], power[i] = peak * 60, np.log(total)
+        share[i] = spectrum[band & (np.abs(freq - peak) < 0.03)].sum() / total
+    rel = rate - np.median(rate)
+    return np.column_stack([smooth(rel, 4), smooth(rel, 20), local_std(rel, 5), local_std(rel, 10),
+                            smooth(share, 2), smooth(share, 10), smooth(power - np.median(power), 4)])
+
+
 def load_subject(directory: Path, subject: str) -> dict:
     labels = np.loadtxt(directory / f"{subject}_labeled_sleep.txt")
     heart = np.loadtxt(directory / f"{subject}_heartrate.txt", delimiter=",")
@@ -97,8 +123,9 @@ def load_subject(directory: Path, subject: str) -> dict:
     index = (labels[:, 0] // EPOCH_S).astype(int)
     keep = (index >= 0) & (index < n)
     stage[index[keep]] = labels[keep, 1].astype(int)
+    breath = breathing(acc, 0.0, n)
     return {"id": subject, "stage": stage,
-            "x": {p: features(acc, heart[:, 0], heart[:, 1], 0.0, n, p) for p in CADENCES}}
+            "x": {p: features(acc, heart[:, 0], heart[:, 1], 0.0, n, p) | {"breath": breath} for p in CADENCES}}
 
 
 def matrix(night: dict, groups: tuple[str, ...], period: int) -> np.ndarray:
@@ -159,6 +186,8 @@ CONFIGS = {
     "all, HR every 60 s": (("time", "movement", "heart"), 60),
     "all, HR every 120 s": (("time", "movement", "heart"), 120),
     "all, HR every 300 s": (("time", "movement", "heart"), 300),
+    "HR 60 s + breathing": (("time", "movement", "heart", "breath"), 60),
+    "HR 300 s + breathing": (("time", "movement", "heart", "breath"), 300),
 }
 
 
@@ -166,14 +195,15 @@ def subjects(directory: Path) -> list[str]:
     return sorted(p.name.removesuffix("_acc.npz") for p in directory.glob("*_acc.npz"))
 
 
-def score(directory: Path) -> dict[str, dict]:
+def score(directory: Path, only: str = "") -> dict[str, dict]:
     with ProcessPoolExecutor(8) as pool:
         names = subjects(directory)
         nights = list(pool.map(load_subject, [directory] * len(names), names))
-        jobs = [(nights, i, *config) for config in CONFIGS.values() for i in range(len(nights))]
+        configs = {name: config for name, config in CONFIGS.items() if only in name}
+        jobs = [(nights, i, *config) for config in configs.values() for i in range(len(nights))]
         rows = list(pool.map(score_one, jobs))
     result = {}
-    for k, name in enumerate(CONFIGS):
+    for k, name in enumerate(configs):
         part = rows[k * len(nights):(k + 1) * len(nights)]
         kappas = [r["kappa"] for r in part if r["kappa"] is not None]
         error = [abs(r["guess_pct"] - r["rem_pct"]) for r in part]
@@ -207,9 +237,10 @@ def load_night(path: Path) -> dict:
     a, h = np.array(sorted(acc)), np.array(sorted(heart))
     start = float(a[0, 0])
     n = int((a[-1, 0] - start) // EPOCH_S)
+    breath = breathing(a, start, n)
     return {"id": path.stem, "start": start, "stage": np.full(n, -1),
             "onset": int((min(asleep) - start) // EPOCH_S), "offset": int((max(asleep) - start) // EPOCH_S) + 1,
-            "x": {p: features(a, h[:, 0], h[:, 1], start, n, p) for p in CADENCES}}
+            "x": {p: features(a, h[:, 0], h[:, 1], start, n, p) | {"breath": breath} for p in CADENCES}}
 
 
 def describe(night: dict, guess: np.ndarray) -> dict:
@@ -239,10 +270,11 @@ def main() -> int:
     p.add_argument("command", choices=["score", "nights"])
     p.add_argument("dataset", type=Path)
     p.add_argument("recordings", nargs="*", type=Path)
+    p.add_argument("--only", default="", help="score: only the feature sets whose name contains this")
     p.add_argument("--json", action="store_true")
     args = p.parse_args()
     if args.command == "score":
-        result = score(args.dataset)
+        result = score(args.dataset, args.only)
         if args.json:
             print(json.dumps(result))
             return 0
