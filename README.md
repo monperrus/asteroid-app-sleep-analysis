@@ -27,7 +27,7 @@ https://pubmed.ncbi.nlm.nih.gov/37338335/.
 
 ## Requirements
 
-`pip install numpy scikit-learn plotly`
+`pip install numpy scikit-learn plotly matplotlib`
 
 ## Usage
 
@@ -63,6 +63,19 @@ hr_var) that drove its classification. Open the file in a browser.
 
 `calibration.json` and the generated `.html`/`.jsonl` files are local,
 regeneratable/private artifacts and are gitignored — not checked in.
+
+## Position changes per hour
+
+```
+python3 turns.py sleep-*Z.jsonl --battery-logs ../watch/battery-logs --plot turns.png
+```
+
+One line per night: how often the wrist's direction to gravity changed by more
+than 45 degrees, per hour between sleep onset and offset. It needs the
+accelerometer only, so it is comparable across recorder versions and
+heart-rate cadences. The counting error of one night is about 0.6/h, so
+compare averages over several nights, not single nights. `--battery-logs` cuts a
+recording that went on while the watch was charging.
 
 ## Comparing with the Zeblaze watch
 

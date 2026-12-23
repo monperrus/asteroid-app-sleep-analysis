@@ -8,6 +8,7 @@ __pycache__/
 calibration.json
 *_stages.png
 *_stages.html
+turns.png
 
 # scratch plans, never committed
 plan-*.md
