@@ -75,7 +75,11 @@ than 45 degrees, per hour between sleep onset and offset. It needs the
 accelerometer only, so it is comparable across recorder versions and
 heart-rate cadences. These are wrist turns: a guided session told body rolls
 from arm moves in only 15 of 20 cases
-([`prereg/2026-12-23-body-rolls.md`](prereg/2026-12-23-body-rolls.md)). The counting error of one night is about 0.6/h, so
+([`prereg/2026-12-23-body-rolls.md`](prereg/2026-12-23-body-rolls.md)). `movements.py`
+clusters real sleep movements without labels: in 30 lab nights the large ones are
+whole-body movements (heart rate +14 % against +2 %), but the split is not yet
+confirmed on this watch
+([`prereg/2026-12-23-movement-split.md`](prereg/2026-12-23-movement-split.md)). The counting error of one night is about 0.6/h, so
 compare averages over several nights, not single nights. `--battery-logs` cuts a
 recording that went on while the watch was charging.
 

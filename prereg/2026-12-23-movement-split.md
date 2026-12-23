@@ -51,3 +51,27 @@ the rise is also given from readings after the movement's end only.
 
 ## Prediction
 A holds, C holds, B fails.
+
+## Results, 2026-12-23 (`movements.py validate`, run once)
+**Verdict: A holds, B and C fail. `turns.py` does not change yet.**
+- A: heart rate rises by 14.4 % with large movements and 1.8 % with small ones,
+  higher in 29 of 30 people (30 of 30 with readings after the end only).
+- B: among 186 wrist turns of 20 people, mean rho 0.17 (p = 0.02) < 0.2; after
+  the end only, 0.11 (p = 0.11). Wrist turns cannot be split by energy.
+- C: cut at 2.08 on the own night, 2.67 in the lab.
+
+Exploratory, after the verdict: C asked too much of one night. Cuts of single lab
+nights run from 1.8 to 3.1 (23 of 30 within 0.3 of the pooled cut), and the
+own night's bootstrap 90 % range is 2.0-2.8; five pooled lab nights give 2.5-2.8.
+On the own night, large movements that end in a new position (tilt > 30
+degrees) are 3.9-4.0/h for any cut from 2.08 to 3.0.
+
+## Follow-up, registered 2026-12-23 before the nights exist
+The first 5 own nights after 2026-12-23 with at least 5 h recorded off the
+charger and less than 5 % of the time in gaps over 2 s, pooled, one mixture:
+- cut within 0.3 of 2.67: C holds, and with A, `turns.py` reports per night
+  the large movements that end in a new position (tilt > 30 degrees) as probable
+  whole-body turns, and the small movements as probable arm movements;
+- otherwise STOP: the lab clusters do not describe this watch.
+If any of these nights has continuous heart rate, the rise of large and small
+movements is reported next to the verdict, without changing it.
