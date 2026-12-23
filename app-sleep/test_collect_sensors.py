@@ -118,3 +118,24 @@ def test_hal_heart_rate_without_a_reading_writes_null(tmp_path, monkeypatch):
         hr.step(output, cs.HEART_RATE_WINDOW + 1)
     assert sent == ["hr 1", "hr 0"]
     assert __import__("json").loads(out.read_text())["heart_rate"]["bpm"] is None
+
+
+def test_hal_continuous_heart_rate_records_every_reading_and_restarts(tmp_path, monkeypatch):
+    sent = []
+    clock = [100.0]
+    monkeypatch.setattr(cs, "boottime", lambda: clock[0])
+    hr = cs.HalHeartRate(0.0, sent.append)
+    out = tmp_path / "night.jsonl"
+    with open(out, "w") as output:
+        hr.step(output, 100.0)
+        for second in range(200):
+            clock[0] = 101.0 + second
+            hr.receive(output, int(clock[0] * 1e9), 60, 0)
+            hr.step(output, clock[0])
+        assert sent == ["hr 1"]          # stays on past HEART_RATE_WINDOW
+        clock[0] += cs.HEART_RATE_WINDOW + 1
+        hr.step(output, clock[0])        # silent: off
+        hr.step(output, clock[0])        # and on again
+    assert sent == ["hr 1", "hr 0", "hr 1"]
+    events = [__import__("json").loads(line)["heart_rate"] for line in out.read_text().splitlines()]
+    assert [e["samples"] for e in events] == [1] * 190 + [0]

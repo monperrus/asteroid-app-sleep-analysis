@@ -37,12 +37,22 @@ trap cleanup EXIT
 trap stop INT TERM
 
 echo "$$" > "$pid_file"
+# Continuous heart rate for a few nights (REM reference nights): the file
+# holds how many are left, one is used up per recording, then it is removed.
+heart_rate_period=300
+nights_file="$state/continuous-hr-nights"
+if [ -f "$nights_file" ]; then
+    nights=$(cat "$nights_file")
+    case "$nights" in ''|*[!0-9]*) nights=0 ;; esac
+    if [ "$nights" -gt 0 ]; then heart_rate_period=0; fi
+    if [ "$nights" -gt 1 ]; then echo $((nights - 1)) > "$nights_file"; else rm -f "$nights_file"; fi
+fi
 # 1 s accelerometer interval; one heart-rate reading every 300 s (the median
 # of up to 15 s of readings, after the PPG's warm-up): continuous heart rate
 # reports every 1-2 s and kept the watch awake all night (sleep-app.md).
 # SLEEP_SOURCE=hal: sleep-hal batches the accelerometer in the sensor hub's
 # FIFO so the watch sleeps between 20 s drains; sensorfwd is the fallback.
 SLEEP_SOURCE=hal SLEEP_STATUS_FILE="$state/status" \
-    python3 "$collector" "$output" "$duration_seconds" 1 300 >"$log" 2>&1 &
+    python3 "$collector" "$output" "$duration_seconds" 1 "$heart_rate_period" >"$log" 2>&1 &
 collector_pid=$!
 wait "$collector_pid"

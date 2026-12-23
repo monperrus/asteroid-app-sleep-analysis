@@ -54,7 +54,10 @@ within 90 s) leaves `analyze_sleep.py`'s variability feature almost empty:
 the 2026-12-20/21 night resampled that way kept its sleep onset, offset and
 total sleep, but its REM share fell from 10 % to 0.2 %. Published wrist
 staging (Walch et al., SLEEP 2019) used bpm at ~0.2 Hz. Continuous heart
-rate is still `collect_sensors.py OUT DURATION 1 0`.
+rate is still `collect_sensors.py OUT DURATION 1 0`. For a number of whole
+nights, write that number to `~/.local/state/sleep-recorder/continuous-hr-nights`:
+each recording uses one up, then the 300 s cadence returns. Such a night drew
+38-43 mA in 2026-11, most of a charge in 8 h, so start it at 95 % or more.
 
 `sensor_timestamp` is `CLOCK_BOOTTIME` in microseconds, which keeps counting
 during suspend. `observed_at` is the sample's own time, derived from it, so a

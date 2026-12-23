@@ -369,7 +369,9 @@ class HalHeartRate:
     The HAL reports a bpm about every second from the moment the PPG is on,
     with a status that is almost always 0, so the first HAL_HR_WARMUP seconds
     after the first bpm are dropped and the median of the next
-    HEART_RATE_COLLECT seconds is recorded.
+    HEART_RATE_COLLECT seconds is recorded. With period 0 the PPG stays on and
+    every reading after the warm-up is recorded; it is switched off and on
+    again if none comes for HEART_RATE_WINDOW seconds.
     """
 
     def __init__(self, period, send):
@@ -379,6 +381,10 @@ class HalHeartRate:
         self.first_ts = None
         self.samples = []
         self.next_start = boottime()
+
+    @property
+    def continuous(self):
+        return self.period == 0
 
     def deadline(self):
         return self.on_since + HEART_RATE_WINDOW if self.on_since is not None else self.next_start
@@ -399,6 +405,11 @@ class HalHeartRate:
         if self.first_ts is None:
             self.first_ts = timestamp_ns
         age = (timestamp_ns - self.first_ts) / 1e9
+        if self.continuous:
+            self.on_since = boottime()  # alive: push the restart back
+            if age >= HAL_HR_WARMUP:
+                self.record(output, timestamp_ns, bpm, status, 1)
+            return
         if age >= HAL_HR_WARMUP:
             self.samples.append((timestamp_ns, status, bpm))
         if age >= HAL_HR_WARMUP + HEART_RATE_COLLECT:
@@ -409,20 +420,21 @@ class HalHeartRate:
         if self.samples:
             bpms = sorted(sample[2] for sample in self.samples)
             timestamp_ns, status, _ = self.samples[-1]
-            reading = {
-                "sensor_timestamp": timestamp_ns // 1000,
-                "bpm": int(round(bpms[len(bpms) // 2])),
-                "status": status,
-                "samples": len(bpms),
-            }
-            observed = sample_wall_time(timestamp_ns // 1000, time.time(), boottime())
+            self.record(output, timestamp_ns, bpms[len(bpms) // 2], status, len(bpms))
         else:
             reading = {"sensor_timestamp": None, "bpm": None, "status": None, "samples": 0}
-            observed = None
-        write_event(output, "heart_rate", {"heart_rate": reading}, observed_epoch=observed)
+            write_event(output, "heart_rate", {"heart_rate": reading})
         output.flush()
         self.on_since = None
         self.next_start = boottime() + self.period
+
+
+    @staticmethod
+    def record(output, timestamp_ns, bpm, status, samples):
+        timestamp_us = timestamp_ns // 1000
+        reading = {"sensor_timestamp": timestamp_us, "bpm": int(round(bpm)), "status": status, "samples": samples}
+        write_event(output, "heart_rate", {"heart_rate": reading},
+                    observed_epoch=sample_wall_time(timestamp_us, time.time(), boottime()))
 
 
 def write_hal_movement(output, fields):
@@ -463,7 +475,7 @@ def run_hal(output_path, duration, heart_rate_period):
         except (BrokenPipeError, ValueError):
             pass
 
-    heart_rate = HalHeartRate(heart_rate_period or 300.0, send)
+    heart_rate = HalHeartRate(heart_rate_period, send)
     stop_reason = "done"
     got_sample = False
     next_battery_check = started
