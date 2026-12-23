@@ -1,0 +1,8 @@
+[Unit]
+Description=Body roll: start when the tile is tapped
+
+[Path]
+PathModified=/home/ceres/.local/state/bodyroll/start
+
+[Install]
+WantedBy=multi-user.target

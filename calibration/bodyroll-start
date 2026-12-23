@@ -1,0 +1,3 @@
+#!/bin/sh
+# The tile's command: a user app cannot start a system unit, so it touches the file bodyroll.path watches.
+date +%s > /home/ceres/.local/state/bodyroll/start

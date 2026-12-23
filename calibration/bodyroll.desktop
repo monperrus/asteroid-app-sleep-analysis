@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Categories=Applications;
+Exec=/home/ceres/.local/bin/bodyroll-start
+Icon=ios-body-outline
+X-Asteroid-Center-Color=#3b6e5a
+X-Asteroid-Outer-Color=#08150f
+Name=Body roll
+Comment=Guided recording: body rolls, then arm moves

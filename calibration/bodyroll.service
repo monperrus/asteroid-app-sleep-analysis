@@ -1,0 +1,6 @@
+[Unit]
+Description=Body roll: one guided calibration recording
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bodyroll-session
