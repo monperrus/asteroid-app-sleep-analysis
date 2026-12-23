@@ -1,0 +1,28 @@
+# Pre-registration: does breathing, seen by the accelerometer, make REM reportable?
+
+Registered 2026-12-23, before any stage label is compared with breathing.
+
+## Why
+Breathing is less regular in REM, and the accelerometer is already recorded,
+so it costs no battery. Seen before registering, without stages: at one sample
+per 0.5 s a breathing peak persists from one still minute to the next in most
+of the 30 `sleep-accel` recordings (e.g. 60 % of minutes against 40 % shuffled),
+and only faintly on this watch (27 % against 21 % on 2026-12-23).
+
+## Data, model, statistic
+As `2026-12-23-rem-vs-psg.md`: the same 30 people, model and leave-one-out.
+The data were already used once, so a narrow pass would be weak evidence.
+Added features, from the strongest 0.13-0.5 Hz component of the acceleration
+in the 60 s around each epoch: its rate (relative to the night's median,
+smoothed), the variability of the rate over 5 and 10 min, its share of the
+band and its power.
+
+## Decision rule
+- GO (free): with heart rate every 300 s + breathing, mean kappa >= 0.40 and
+  median REM share error <= 6 points.
+- GO (costly): the same with heart rate every 60 s.
+- Otherwise STOP: no REM from this watch's movement, bpm and breathing.
+A GO still has to pass the check on own nights, with new recordings.
+
+## Prediction
+Breathing adds 0.02-0.08 to kappa at 300 s; no GO.
