@@ -123,7 +123,7 @@ For the series pre-registered in `prereg/2026-11-27-deep-vs-zeblaze.md`
 
 Evening:
 1. Charge the AsteroidOS watch to ≥ 95 %: the recorder stops at 9 %, which
-   took ~7.2 h on the 2026-11 nights.
+   took ~7.2 h on the 2026-11 nights, and 6.1 h with continuous heart rate on 2026-12-23/24.
 2. With the Zeblaze in BLE range of the laptop, enable its REM staging once
    (it reports no REM otherwise):
    `zeblaze-ble rem-set --i-understand-this-writes D6:45:15:30:04:71`

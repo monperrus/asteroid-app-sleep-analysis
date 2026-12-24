@@ -57,7 +57,8 @@ staging (Walch et al., SLEEP 2019) used bpm at ~0.2 Hz. Continuous heart
 rate is still `collect_sensors.py OUT DURATION 1 0`. For a number of whole
 nights, write that number to `~/.local/state/sleep-recorder/continuous-hr-nights`:
 each recording uses one up, then the 300 s cadence returns. Such a night drew
-38-43 mA in 2026-11, most of a charge in 8 h, so start it at 95 % or more.
+53.6 mA on 2026-12-23/24, off USB from 96 %: the 10 % floor ended it after 6.1 h, so it
+does not last a whole night (2026-11: 38-43 mA, on a battery charged fuller).
 
 `sensor_timestamp` is `CLOCK_BOOTTIME` in microseconds, which keeps counting
 during suspend. `observed_at` is the sample's own time, derived from it, so a
@@ -91,8 +92,9 @@ stops `sensorfwd` for the recording (and starts it after only if it ran);
 it also turns Wi-Fi, Bluetooth and the always-on display off for the
 recording and each back on after, if it was on (Bluetooth through BlueZ, so
 bluesleep holds no wake lock).
-With continuous heart rate the recorder cost 38-43 mA, the AP awake about 55 %
-of the night; with Wi-Fi associated too it cost 73 mA (2026-12-20/21). It
+With continuous heart rate the recorder cost 38-43 mA in 2026-11 (AP awake about
+55 %) and 53.6 mA on 2026-12-23/24 (64 %: 67 wakes a minute, and suspending and
+resuming alone took 52 % of the night, so batching the accelerometer saves little); with Wi-Fi associated too it cost 73 mA (2026-12-20/21). It
 removes the PID file when the recording ends. Data files are created with owner-only permissions.
 
 ## Current user flow
