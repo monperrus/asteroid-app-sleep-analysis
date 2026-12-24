@@ -42,6 +42,9 @@ HEART_RATE_WINDOW = 90.0      # seconds the HRM may take to report a bpm
 HEART_RATE_COLLECT = 15.0     # seconds of valid readings per cycle (median)
 BATTERY_FLOOR = 10            # percent; below it the recording stops
 BATTERY_CHECK_EVERY = 300.0   # seconds
+CHARGER_PRESENT = os.environ.get("SLEEP_CHARGER_FILE", "/sys/class/power_supply/usb/present")
+CHARGER_CHECK_EVERY = 15.0    # seconds, while awake
+CHARGER_CONFIRM = 60.0        # seconds on the charger that end the recording
 SELECT_TIMEOUT = 30.0         # bounds latency while awake; pauses in suspend
 STATUS_EVERY = 30.0           # seconds between status file updates, while awake
 
@@ -232,6 +235,45 @@ def battery_capacity():
             return int(handle.read().strip())
     except (OSError, ValueError):
         return None
+
+
+class ChargerWatch:
+    """Tells when the watch was put on the charger: the night is over.
+
+    A recording started on the charger goes on until the watch has been off
+    it once. A contact shorter than CHARGER_CONFIRM does not count. It is read
+    only when the collector is awake anyway, so it adds no wakeup.
+    """
+
+    def __init__(self):
+        self.was_off = False
+        self.on_since = None
+        self.next_check = 0.0
+
+    @staticmethod
+    def present():
+        try:
+            with open(CHARGER_PRESENT, encoding="ascii") as handle:
+                return handle.read().strip() == "1"
+        except OSError:
+            return None
+
+    def stop(self, now):
+        if now < self.next_check:
+            return False
+        self.next_check = now + CHARGER_CHECK_EVERY
+        present = self.present()
+        if present is None:
+            return False
+        if not present:
+            self.was_off = True
+            self.on_since = None
+            return False
+        if not self.was_off:
+            return False
+        if self.on_since is None:
+            self.on_since = now
+        return now - self.on_since >= CHARGER_CONFIRM
 
 
 class HeartRateCycle:
@@ -479,6 +521,7 @@ def run_hal(output_path, duration, heart_rate_period):
     stop_reason = "done"
     got_sample = False
     next_battery_check = started
+    charger = ChargerWatch()
     try:
         with open(output_path, "a", encoding="utf-8") as output:
             STATUS.publish()
@@ -496,6 +539,11 @@ def run_hal(output_path, duration, heart_rate_period):
                         print(f"Stopped: battery at {capacity}%.", file=sys.stderr)
                         stop_reason = "battery"
                         break
+                if charger.stop(now):
+                    write_event(output, "stopped", {"reason": "charger"})
+                    print("Stopped: on the charger.", file=sys.stderr)
+                    stop_reason = "charger"
+                    break
                 heart_rate.step(output, now)
                 wait = min(SELECT_TIMEOUT, deadline - now, heart_rate.deadline() - now)
                 readable, _, _ = select.select([helper.stdout], [], [], max(0.0, wait))
@@ -592,6 +640,7 @@ def main():
             parser = FrameParser()
             deadline = boottime() + duration
             next_battery_check = boottime()
+            charger = ChargerWatch()
             STATUS.publish()
 
             while True:
@@ -606,6 +655,11 @@ def main():
                         stop_reason = "battery"
                         print(f"Stopped: battery at {capacity}%.", file=sys.stderr)
                         break
+                if charger.stop(now):
+                    write_event(output, "stopped", {"reason": "charger"})
+                    print("Stopped: on the charger.", file=sys.stderr)
+                    stop_reason = "charger"
+                    break
                 try:
                     heart_rate.step(output, now)
                 except RuntimeError as error:

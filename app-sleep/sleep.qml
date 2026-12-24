@@ -94,6 +94,7 @@ Window {
         }
         function reasonText(r) {
             if (r === "battery") return "stopped: low battery"
+            if (r === "charger") return "stopped: on the charger"
             if (r === "done") return "finished (10 h)"
             if (r === "user") return "stopped"
             if (r === "error") return "stopped by an error"

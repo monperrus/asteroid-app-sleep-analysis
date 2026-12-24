@@ -10,7 +10,7 @@ clinical-grade data.
 | File | Purpose |
 |---|---|
 | `sleep-app.md` | design + usage record (event format, flow, next steps) |
-| `collect_sensors.py` | collector: accelerometer (~1 Hz) through `sleep-hal`, or streamed from the sensorfwd socket as a fallback, + one heart-rate reading per 300 s → JSONL and a status file; stops below 10 % battery (no Python D-Bus deps) |
+| `collect_sensors.py` | collector: accelerometer (~1 Hz) through `sleep-hal`, or streamed from the sensorfwd socket as a fallback, + one heart-rate reading per 300 s → JSONL and a status file; stops below 10 % battery or a minute after the watch is put on the charger (no Python D-Bus deps) |
 | `test_collect_sensors.py` | host tests for the frame parser and timestamp mapping (`python3 -m pytest -q test_collect_sensors.py`) |
 | `sleep-recorder.service` | systemd **system** unit (survives launcher death), runs the recorder as root (the files stay ceres's); stops sensorfwd, Wi-Fi, Bluetooth and the always-on display for the night |
 | `sleep-recorder-service.sh` | the service's main process (10 h recording, PID file, traps) |

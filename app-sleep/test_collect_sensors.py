@@ -139,3 +139,48 @@ def test_hal_continuous_heart_rate_records_every_reading_and_restarts(tmp_path, 
     assert sent == ["hr 1", "hr 0", "hr 1"]
     events = [__import__("json").loads(line)["heart_rate"] for line in out.read_text().splitlines()]
     assert [e["samples"] for e in events] == [1] * 190 + [0]
+
+
+def charger(tmp_path, monkeypatch, text):
+    path = tmp_path / "present"
+    path.write_text(text)
+    monkeypatch.setattr(cs, "CHARGER_PRESENT", str(path))
+    return path
+
+
+def test_charger_stops_a_night_put_on_the_charger(tmp_path, monkeypatch):
+    path = charger(tmp_path, monkeypatch, "0\n")
+    watch = cs.ChargerWatch()
+    assert not watch.stop(0.0)
+    path.write_text("1\n")
+    assert not watch.stop(100.0)
+    assert not watch.stop(100.0 + cs.CHARGER_CONFIRM - 1)
+    assert watch.stop(100.0 + cs.CHARGER_CONFIRM + cs.CHARGER_CHECK_EVERY)
+
+
+def test_charger_brief_contact_does_not_stop(tmp_path, monkeypatch):
+    path = charger(tmp_path, monkeypatch, "0")
+    watch = cs.ChargerWatch()
+    watch.stop(0.0)
+    for start in (100.0, 200.0):
+        path.write_text("1")
+        assert not watch.stop(start)
+        path.write_text("0")
+        assert not watch.stop(start + cs.CHARGER_CHECK_EVERY)
+
+
+def test_recording_started_on_the_charger_goes_on_until_it_was_off_once(tmp_path, monkeypatch):
+    path = charger(tmp_path, monkeypatch, "1")
+    watch = cs.ChargerWatch()
+    assert not any(watch.stop(t) for t in range(0, 3600, 20))
+    path.write_text("0")
+    assert not watch.stop(4000.0)
+    path.write_text("1")
+    assert not watch.stop(5000.0)
+    assert watch.stop(5000.0 + cs.CHARGER_CONFIRM)
+
+
+def test_charger_unreadable_never_stops(tmp_path, monkeypatch):
+    monkeypatch.setattr(cs, "CHARGER_PRESENT", str(tmp_path / "missing"))
+    watch = cs.ChargerWatch()
+    assert not any(watch.stop(t) for t in range(0, 3600, 20))

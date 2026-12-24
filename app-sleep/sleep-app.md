@@ -77,6 +77,11 @@ D-Bus `heartRate` reads were cached values: `sensor_timestamp` never changed
 and a reading could be stale. The previous version is
 `36e0c29:app-sleep/collect_sensors.py`.
 
+Putting the watch on the charger ends the recording after a minute, with a
+`{"type":"stopped","reason":"charger"}` event: off the wrist the HRM still
+reports a bpm (88-133 on the charger, 2026-12-23). A recording started on the
+charger goes on until the watch has been off it once.
+
 A recording lasts ten hours unless stopped. It writes:
 
 - JSONL data to `/home/ceres/sleep-recordings/sleep-<UTC timestamp>.jsonl`
@@ -104,7 +109,8 @@ START: the button turns amber (STARTING) and the watch buzzes; after about
 12 s it turns red (STOP). While recording, the app shows the elapsed time,
 the number of movement samples and heart-rate readings and the last bpm,
 updated every 30 s. Hold STOP for one second to end the recording; the app
-then shows how the last recording ended (stopped, finished, low battery).
+then shows how the last recording ended (stopped, finished, low battery, on the
+charger).
 The app writes `start|stop UNIXTIME` to
 `~/.local/state/sleep-recorder/command`; `sleep-control.path` (system) turns
 that into `systemctl start|stop sleep-recorder.service`. The display follows
