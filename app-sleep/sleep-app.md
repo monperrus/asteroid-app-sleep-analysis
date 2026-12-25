@@ -94,6 +94,7 @@ A recording lasts ten hours unless stopped. It writes:
 The `sleep-recorder.service` system service prevents launcher shutdown from
 stopping the recording. Starting an already active service is a no-op. It
 stops `sensorfwd` for the recording (and starts it after only if it ran);
+it first switches the modem off (LTE and sound, `sleep-modem-off`; not restored after), and
 it also turns Wi-Fi, Bluetooth and the always-on display off for the
 recording and each back on after, if it was on (Bluetooth through BlueZ, so
 bluesleep holds no wake lock).

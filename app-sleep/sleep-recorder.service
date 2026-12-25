@@ -9,6 +9,10 @@ Environment=HOME=/home/ceres
 # sleep-hal owns the sensors HAL for the night: sensorfwd must not run (two
 # HAL clients fight over enable and rate). If it ran, it comes back after.
 ExecStartPre=/bin/sh -c 'if systemctl is-active --quiet sensorfwd.service; then touch /run/sleep-recorder-stopped-sensorfwd && systemctl stop sensorfwd.service; fi; true'
+# The modem (LTE, and the DSP behind sound) is off for the night. Up to 80 s
+# when it has to be stopped, hence TimeoutStartSec.
+ExecStartPre=-/usr/local/bin/sleep-modem-off
+TimeoutStartSec=240
 # Wi-Fi associated all night kept the AP awake: 73 mA on 2026-12-20/21 against
 # 38-43 mA without it. Wi-Fi and Bluetooth are off for the recording, and each
 # comes back after only if it was on. Each marker is written before its radio
